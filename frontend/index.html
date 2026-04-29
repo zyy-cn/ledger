@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>家庭账单助手 - 本地记账</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome 6 (免费图标库) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <!-- ECharts -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <!-- 自定义样式 (稍后创建) -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="bg-light">
+
+<div class="container py-4">
+    <!-- 头部：账本切换 + 新建账本 -->
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+                    <label class="fw-bold">当前账本：</label>
+                    <select id="ledgerSelect" class="form-select w-auto">
+                        <option value="1">日常账本</option>
+                        <option value="2">旅行账本</option>
+                    </select>
+                    <button id="newLedgerBtn" class="btn btn-outline-primary btn-sm">
+                        <i class="fas fa-plus"></i> 新建账本
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 text-md-end mt-2 mt-md-0">
+            <small class="text-muted">数据仅存本地 · 无广告无登录</small>
+        </div>
+    </div>
+
+    <!-- 快速记账表单 -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white fw-bold">
+            <i class="fas fa-pen-alt me-2"></i>快速记账
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">金额</label>
+                    <input type="number" id="amount" class="form-control" placeholder="0.00" step="0.01">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">分类</label>
+                    <select id="category" class="form-select">
+                        <option value="1">餐饮</option>
+                        <option value="2">购物</option>
+                        <option value="3">交通</option>
+                        <option value="4">娱乐</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">日期</label>
+                    <input type="date" id="date" class="form-control">
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button id="addRecordBtn" class="btn btn-primary w-100">
+                        <i class="fas fa-check"></i> 添加记录
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- 左侧：记录列表 -->
+        <div class="col-lg-7 mb-4">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span><i class="fas fa-list me-2"></i>收支明细</span>
+                    <button id="exportBtn" class="btn btn-sm btn-outline-secondary">
+                        <i class="fas fa-download"></i> 导出CSV
+                    </button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>日期</th>
+                                    <th>分类</th>
+                                    <th>金额</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recordList">
+                                <!-- 动态加载记录 -->
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted">暂无数据</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧：报表区域 -->
+        <div class="col-lg-5">
+            <!-- 月度结余卡片 -->
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span><i class="fas fa-chart-line me-2"></i>月度统计</span>
+                    <div>
+                        <input type="month" id="monthPicker" class="form-control form-control-sm" style="width: 140px;">
+                    </div>
+                </div>
+                <div class="card-body text-center">
+                    <h6 class="text-secondary">本月结余</h6>
+                    <h3 id="balanceAmount" class="text-success">¥0.00</h3>
+                    <div class="row mt-3">
+                        <div class="col-6">
+                            <small class="text-muted">总收入</small>
+                            <p id="totalIncome" class="fw-bold text-primary mb-0">¥0</p>
+                        </div>
+                        <div class="col-6">
+                            <small class="text-muted">总支出</small>
+                            <p id="totalExpense" class="fw-bold text-danger mb-0">¥0</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- 饼图卡片 -->
+            <div class="card shadow-sm">
+                <div class="card-header bg-white">
+                    <i class="fas fa-chart-pie me-2"></i>支出分类占比
+                </div>
+                <div class="card-body">
+                    <div id="pieChart" style="height: 300px; width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建账本的模态框 -->
+<div class="modal fade" id="newLedgerModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">新建账本</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="text" id="newLedgerName" class="form-control" placeholder="例如：装修账本">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" id="confirmNewLedger" class="btn btn-primary">创建</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bootstrap JS + Popper -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+<!-- 自定义JS (目前写内联，但建议后续抽到main.js) -->
+<script src="js/main.js"></script>
+</body>
+</html>
