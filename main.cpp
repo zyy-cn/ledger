@@ -105,6 +105,7 @@ int main() {
         }
     });
 
+
     // ========== 关键：获取记录列表接口 ==========
     svr.Get("/api/records", [&db](const httplib::Request& req, httplib::Response& res) {
         std::string ledger_id = req.get_param_value("ledger_id");
@@ -137,6 +138,8 @@ int main() {
             res.set_content("{\"error\":\"Database error\"}", "application/json");
         }
     });
+
+
     // 获取分类列表 (GET /api/categories?ledger_id=1)
     svr.Get("/api/categories", [&db](const httplib::Request& req, httplib::Response& res) {
         std::string ledger_id = req.get_param_value("ledger_id");
@@ -165,6 +168,142 @@ int main() {
             res.set_content("{\"error\":\"Database error\"}", "application/json");
         }
     });
+
+
+    // 设置分类预算 (POST /api/category/budget)
+    svr.Post("/api/category/budget", [&db](const httplib::Request& req, httplib::Response& res) {
+        try {
+            json body = json::parse(req.body);
+            int category_id = body["category_id"];
+            double budget = body["budget"];
+            const char* sql = "UPDATE category SET budget = ? WHERE id = ?";
+            sqlite3_stmt* stmt;
+            if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+                sqlite3_bind_double(stmt, 1, budget);
+                sqlite3_bind_int(stmt, 2, category_id);
+                if (sqlite3_step(stmt) == SQLITE_DONE) {
+                    json resp = {{"success", true}, {"message", "预算更新成功"}};
+                    res.set_content(resp.dump(), "application/json");
+                } else {
+                    res.status = 500;
+                    res.set_content("{\"error\":\"Update failed\"}", "application/json");
+                }
+                sqlite3_finalize(stmt);
+            } else {
+                res.status = 500;
+                res.set_content("{\"error\":\"SQL prepare failed\"}", "application/json");
+            }
+        } catch (const std::exception& e) {
+            res.status = 400;
+            res.set_content("{\"error\":\"Invalid JSON\"}", "application/json");
+        }
+    });
+
+
+    // 设置分类预算 (POST /api/category/budget)
+    svr.Post("/api/category/budget", [&db](const httplib::Request& req, httplib::Response& res) {
+        try {
+            json body = json::parse(req.body);
+            int category_id = body["category_id"];
+            double budget = body["budget"];
+
+            const char* sql = "UPDATE category SET budget = ? WHERE id = ?";
+            sqlite3_stmt* stmt;
+            if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+                res.status = 500;
+                res.set_content("{\"error\":\"SQL prepare failed\"}", "application/json");
+                return;
+            }
+            sqlite3_bind_double(stmt, 1, budget);
+            sqlite3_bind_int(stmt, 2, category_id);
+            int rc = sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+
+            if (rc == SQLITE_DONE) {
+                json resp = {{"success", true}, {"message", "预算更新成功"}};
+                res.set_content(resp.dump(), "application/json");
+            } else {
+                res.status = 500;
+                res.set_content("{\"error\":\"Update failed\"}", "application/json");
+            }
+        } catch (const std::exception& e) {
+            res.status = 400;
+            res.set_content("{\"error\":\"Invalid JSON\"}", "application/json");
+        }
+    });
+
+    // 月度报表接口 (GET /api/report?ledger_id=1&month=2026-04)
+    svr.Get("/api/report", [&db](const httplib::Request& req, httplib::Response& res) {
+        std::string ledger_id = req.get_param_value("ledger_id");
+        std::string month = req.get_param_value("month");
+        if (ledger_id.empty() || month.empty()) {
+            res.status = 400;
+            res.set_content("{\"error\":\"Missing ledger_id or month\"}", "application/json");
+            return;
+        }
+
+        // 构建日期范围：month + "-01" 到 month + "-31"（SQLite 比较字符串即可，因为日期格式为 YYYY-MM-DD）
+        std::string start_date = month + "-01";
+        std::string end_date = month + "-31";
+
+        // 1. 查询总支出、总收入
+        sqlite3_stmt* stmt;
+        double total_expense = 0.0, total_income = 0.0;
+        const char* sql_total = "SELECT SUM(amount) FROM record WHERE ledger_id = ? AND date BETWEEN ? AND ?";
+        if (sqlite3_prepare_v2(db, sql_total, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int(stmt, 1, std::stoi(ledger_id));
+            sqlite3_bind_text(stmt, 2, start_date.c_str(), -1, SQLITE_STATIC);
+            sqlite3_bind_text(stmt, 3, end_date.c_str(), -1, SQLITE_STATIC);
+            if (sqlite3_step(stmt) == SQLITE_ROW) {
+                total_expense = sqlite3_column_double(stmt, 0); // 注意：这个 sum 不分收入支出，需要区分
+            }
+            sqlite3_finalize(stmt);
+        }
+        // 更严谨的：分别统计支出和收入
+        const char* sql_expense = "SELECT SUM(amount) FROM record r JOIN category c ON r.category_id = c.id WHERE r.ledger_id = ? AND c.type = 'expense' AND r.date BETWEEN ? AND ?";
+        const char* sql_income = "SELECT SUM(amount) FROM record r JOIN category c ON r.category_id = c.id WHERE r.ledger_id = ? AND c.type = 'income' AND r.date BETWEEN ? AND ?";
+        if (sqlite3_prepare_v2(db, sql_expense, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int(stmt, 1, std::stoi(ledger_id));
+            sqlite3_bind_text(stmt, 2, start_date.c_str(), -1, SQLITE_STATIC);
+            sqlite3_bind_text(stmt, 3, end_date.c_str(), -1, SQLITE_STATIC);
+            if (sqlite3_step(stmt) == SQLITE_ROW) total_expense = sqlite3_column_double(stmt, 0);
+            sqlite3_finalize(stmt);
+        }
+        if (sqlite3_prepare_v2(db, sql_income, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int(stmt, 1, std::stoi(ledger_id));
+            sqlite3_bind_text(stmt, 2, start_date.c_str(), -1, SQLITE_STATIC);
+            sqlite3_bind_text(stmt, 3, end_date.c_str(), -1, SQLITE_STATIC);
+            if (sqlite3_step(stmt) == SQLITE_ROW) total_income = sqlite3_column_double(stmt, 0);
+            sqlite3_finalize(stmt);
+        }
+
+        // 2. 查询各分类支出金额及占比
+        const char* sql_cat_expense = "SELECT c.name, SUM(r.amount) as amount FROM record r JOIN category c ON r.category_id = c.id WHERE r.ledger_id = ? AND c.type = 'expense' AND r.date BETWEEN ? AND ? GROUP BY c.id";
+        json categories_expense = json::array();
+        if (sqlite3_prepare_v2(db, sql_cat_expense, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int(stmt, 1, std::stoi(ledger_id));
+            sqlite3_bind_text(stmt, 2, start_date.c_str(), -1, SQLITE_STATIC);
+            sqlite3_bind_text(stmt, 3, end_date.c_str(), -1, SQLITE_STATIC);
+            while (sqlite3_step(stmt) == SQLITE_ROW) {
+                json cat;
+                cat["name"] = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+                double amount = sqlite3_column_double(stmt, 1);
+                cat["amount"] = amount;
+                cat["percentage"] = total_expense > 0 ? (amount / total_expense) * 100 : 0;
+                categories_expense.push_back(cat);
+            }
+            sqlite3_finalize(stmt);
+        }
+
+        json resp;
+        resp["total_income"] = total_income;
+        resp["total_expense"] = total_expense;
+        resp["net"] = total_income - total_expense;
+        resp["categories"] = categories_expense;
+
+        res.set_content(resp.dump(), "application/json");
+    });
+
     std::cout << "HTTP 服务启动在 http://localhost:8080" << std::endl;
     svr.listen("0.0.0.0", 8080);
 
