@@ -137,7 +137,34 @@ int main() {
             res.set_content("{\"error\":\"Database error\"}", "application/json");
         }
     });
-
+    // 获取分类列表 (GET /api/categories?ledger_id=1)
+    svr.Get("/api/categories", [&db](const httplib::Request& req, httplib::Response& res) {
+        std::string ledger_id = req.get_param_value("ledger_id");
+        if (ledger_id.empty()) {
+            res.status = 400;
+            res.set_content("{\"error\":\"Missing ledger_id\"}", "application/json");
+            return;
+        }
+        json categories = json::array();
+        const char* sql = "SELECT id, name, type, budget FROM category WHERE ledger_id = ?";
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+            sqlite3_bind_int(stmt, 1, std::stoi(ledger_id));
+            while (sqlite3_step(stmt) == SQLITE_ROW) {
+                json cat;
+                cat["id"] = sqlite3_column_int(stmt, 0);
+                cat["name"] = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+                cat["type"] = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2));
+                cat["budget"] = sqlite3_column_double(stmt, 3);
+                categories.push_back(cat);
+            }
+            sqlite3_finalize(stmt);
+            res.set_content(categories.dump(), "application/json");
+        } else {
+            res.status = 500;
+            res.set_content("{\"error\":\"Database error\"}", "application/json");
+        }
+    });
     std::cout << "HTTP 服务启动在 http://localhost:8080" << std::endl;
     svr.listen("0.0.0.0", 8080);
 
