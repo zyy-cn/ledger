@@ -14,4 +14,8 @@ void handle_set_budget(const httplib::Request& req, httplib::Response& res, sqli
 void handle_get_report(const httplib::Request& req, httplib::Response& res, sqlite3* db);
 void handle_export(const httplib::Request& req, httplib::Response& res, sqlite3* db);
 
+void handle_add_category(const httplib::Request& req, httplib::Response& res, sqlite3* db);
+void handle_update_category(const httplib::Request& req, httplib::Response& res, sqlite3* db);
+void handle_delete_category(const httplib::Request& req, httplib::Response& res, sqlite3* db);
+
 #endif

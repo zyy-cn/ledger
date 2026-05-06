@@ -1,3 +1,7 @@
+#define _WIN32_WINNT 0x0A00
+#include <windows.h>
+#include <winsock2.h>
+
 #include "handlers.h"
 #include "libs/nlohmann/json.hpp"
 #include <iostream>
@@ -247,4 +251,105 @@ void handle_export(const httplib::Request& req, httplib::Response& res, sqlite3*
     res.set_header("Content-Type", "text/csv; charset=utf-8");
     res.set_header("Content-Disposition", "attachment; filename=\"export.csv\"");
     res.set_content(csv, "text/csv");
+}
+
+// 添加分类
+void handle_add_category(const httplib::Request& req, httplib::Response& res, sqlite3* db) {
+    try {
+        json body = json::parse(req.body);
+        int ledger_id = body["ledger_id"];
+        std::string name = body["name"];
+        std::string type = body["type"];
+        double budget = body.value("budget", 0.0);
+
+        const char* sql = "INSERT INTO category (ledger_id, name, type, budget) VALUES (?, ?, ?, ?)";
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            res.status = 500;
+            res.set_content("{\"error\":\"SQL prepare failed\"}", "application/json");
+            return;
+        }
+        sqlite3_bind_int(stmt, 1, ledger_id);
+        sqlite3_bind_text(stmt, 2, name.c_str(), -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 3, type.c_str(), -1, SQLITE_STATIC);
+        sqlite3_bind_double(stmt, 4, budget);
+        int rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+
+        if (rc == SQLITE_DONE) {
+            json resp = {{"success", true}, {"message", "分类添加成功"}};
+            res.set_content(resp.dump(), "application/json");
+        } else {
+            res.status = 500;
+            res.set_content("{\"error\":\"Insert failed\"}", "application/json");
+        }
+    } catch (const std::exception& e) {
+        res.status = 400;
+        res.set_content("{\"error\":\"Invalid JSON\"}", "application/json");
+    }
+}
+
+// 修改分类
+void handle_update_category(const httplib::Request& req, httplib::Response& res, sqlite3* db) {
+    try {
+        json body = json::parse(req.body);
+        int category_id = body["id"];
+        std::string name = body["name"];
+        std::string type = body["type"];
+        double budget = body.value("budget", 0.0);
+
+        const char* sql = "UPDATE category SET name = ?, type = ?, budget = ? WHERE id = ?";
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            res.status = 500;
+            res.set_content("{\"error\":\"SQL prepare failed\"}", "application/json");
+            return;
+        }
+        sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 2, type.c_str(), -1, SQLITE_STATIC);
+        sqlite3_bind_double(stmt, 3, budget);
+        sqlite3_bind_int(stmt, 4, category_id);
+        int rc = sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+
+        if (rc == SQLITE_DONE) {
+            json resp = {{"success", true}, {"message", "分类修改成功"}};
+            res.set_content(resp.dump(), "application/json");
+        } else {
+            res.status = 500;
+            res.set_content("{\"error\":\"Update failed\"}", "application/json");
+        }
+    } catch (const std::exception& e) {
+        res.status = 400;
+        res.set_content("{\"error\":\"Invalid JSON\"}", "application/json");
+    }
+}
+
+// 删除分类
+void handle_delete_category(const httplib::Request& req, httplib::Response& res, sqlite3* db) {
+    std::string id_str = req.get_param_value("id");
+    if (id_str.empty()) {
+        res.status = 400;
+        res.set_content("{\"error\":\"Missing category id\"}", "application/json");
+        return;
+    }
+    int id = std::stoi(id_str);
+    const char* sql = "DELETE FROM category WHERE id = ?";
+    sqlite3_stmt* stmt;
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        res.status = 500;
+        res.set_content("{\"error\":\"SQL prepare failed\"}", "application/json");
+        return;
+    }
+    sqlite3_bind_int(stmt, 1, id);
+    int rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+
+    if (rc == SQLITE_DONE) {
+        json resp = {{"success", true}, {"message", "分类删除成功"}};
+        res.set_content(resp.dump(), "application/json");
+    } else {
+        res.status = 500;
+        res.set_content("{\"error\":\"Delete failed\"}", "application/json");
+    }
 }
