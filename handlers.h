@@ -18,4 +18,6 @@ void handle_add_category(const httplib::Request& req, httplib::Response& res, sq
 void handle_update_category(const httplib::Request& req, httplib::Response& res, sqlite3* db);
 void handle_delete_category(const httplib::Request& req, httplib::Response& res, sqlite3* db);
 
+void handle_add_ledger(const httplib::Request& req, httplib::Response& res, sqlite3* db);
+
 #endif

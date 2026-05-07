@@ -353,3 +353,65 @@ void handle_delete_category(const httplib::Request& req, httplib::Response& res,
         res.set_content("{\"error\":\"Delete failed\"}", "application/json");
     }
 }
+void handle_add_ledger(const httplib::Request& req, httplib::Response& res, sqlite3* db) {
+    try {
+        json body = json::parse(req.body);
+        std::string name = body["name"];
+        if (name.empty()) {
+            res.status = 400;
+            res.set_content("{\"error\":\"Missing name\"}", "application/json");
+            return;
+        }
+
+        const char* sql = "INSERT INTO ledger (name) VALUES (?)";
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            res.status = 500;
+            res.set_content("{\"error\":\"SQL prepare failed\"}", "application/json");
+            return;
+        }
+        sqlite3_bind_text(stmt, 1, name.c_str(), -1, SQLITE_STATIC);
+        int rc = sqlite3_step(stmt);
+        int new_id = sqlite3_last_insert_rowid(db);
+        sqlite3_finalize(stmt);
+
+        if (rc == SQLITE_DONE) {
+            json resp = {{"success", true}, {"message", "账本创建成功"}, {"id", new_id}};
+            res.set_content(resp.dump(), "application/json");
+        } else {
+            res.status = 500;
+            res.set_content("{\"error\":\"Insert failed\"}", "application/json");
+        }
+    } catch (const std::exception& e) {
+        res.status = 400;
+        res.set_content("{\"error\":\"Invalid JSON\"}", "application/json");
+    }
+}
+// 删除记录
+void handle_delete_record(const httplib::Request& req, httplib::Response& res, sqlite3* db) {
+    std::string id_str = req.get_param_value("id");
+    if (id_str.empty()) {
+        res.status = 400;
+        res.set_content("{\"error\":\"Missing record id\"}", "application/json");
+        return;
+    }
+    int id = std::stoi(id_str);
+    const char* sql = "DELETE FROM record WHERE id = ?";
+    sqlite3_stmt* stmt;
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        res.status = 500;
+        res.set_content("{\"error\":\"SQL prepare failed\"}", "application/json");
+        return;
+    }
+    sqlite3_bind_int(stmt, 1, id);
+    int rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+
+    if (rc == SQLITE_DONE) {
+        json resp = {{"success", true}, {"message", "记录删除成功"}};
+        res.set_content(resp.dump(), "application/json");
+    } else {
+        res.status = 500;
+        res.set_content("{\"error\":\"Delete failed\"}", "application/json");
+    }
+}
